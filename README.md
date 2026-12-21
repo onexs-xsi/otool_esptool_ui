@@ -1,6 +1,6 @@
 # OTool Esptool UI
 
-> ESP 烧录 / eFuse / 串口校验 / 固件分合 / 多会话终端 · v0.7.8
+> ESP 烧录 / eFuse / 串口校验 / 固件分合 / 多会话终端 · v0.7.9
 
 OTool Esptool UI 是面向 Windows 的 ESP 桌面工作台，基于 PyQt6 与 esptool，提供五个工作台和可独立运行的单文件 EXE。多设备任务共享串口占用管理，避免不同工作台同时打开同一个串口。
 
@@ -113,7 +113,9 @@ python -m venv .venv
 .\.venv\Scripts\python.exe otool_esptool_ui.py
 ```
 
-`esptool` 子模块固定到正式版本 v5.6.0。未初始化或不完整时使用安装环境中的 esptool；正式构建前需确保子模块和安装版本一致。普通源码运行无需 PyInstaller。
+`esptool` 子模块固定到正式版本 v5.7.0。未初始化或不完整时使用安装环境中的 esptool；正式构建前需确保子模块和安装版本一致。普通源码运行无需 PyInstaller。
+
+OTool 使用 [esp-flasher-stub v2.2.0](https://github.com/espressif/esp-flasher-stub/releases/tag/v2.2.0) 的 15 份官方 JSON，载入时核对 SHA-256。需要旧版时可将环境变量 `ESPTOOL_STUB_VERSION` 设为 `1`，具体芯片支持范围和回退顺序由 esptool 决定。
 
 也可使用管理脚本创建/复用环境，默认 Python 版本为 3.12.10：
 
@@ -145,6 +147,12 @@ python -m venv .venv
 本次使用自动回归、模拟串口、离线固件和实际 EXE 验证；**未连接真实 ESP 设备**。真实 USB 热插拔时序、芯片复位、Flash 擦写结果、板级串口行为及 eFuse 写后结果尚需设备验证。详细结果见 [本次检查记录](review_20261003.md)。
 
 ## Changelog
+
+### v0.7.9
+
+- 升级 esptool、espefuse、espsecure 至 5.7.0，esp-pylib 至 1.2.1，支持 ESP32-P4 ECO8 的 Flash 上电和 ESP32-S31 变体识别。
+- 烧录程序升级至 esp-flasher-stub 2.2.0，包含 ESP32-C2/C3 的 UART 时钟优化和 ESP32-H2/H21 的 SPI 插件。保留旧版选择与回退。
+- 修复 Windows 上退出时偶发的访问冲突。窗口销毁后自动丢弃头像下载和版本检查的迟到结果。
 
 ### v0.7.8
 

@@ -10,7 +10,7 @@ For package usage::
 
 import sys
 
-__version__ = "0.7.8"
+__version__ = "0.7.9"
 __author__ = "ONEXS"
 __title__ = "OTool Esptool UI | byonexs."
 
@@ -19,12 +19,12 @@ __title__ = "OTool Esptool UI | byonexs."
 # Worker and frozen-exe sub-processes may sys.exit() here.
 
 from src.bootstrap import (
-    frozen_esptool_dispatch,
+    dispatch_esptool,
     dispatch_internal_worker,
     configure_qt_dll_path,
 )
 
-frozen_esptool_dispatch()
+dispatch_esptool()
 dispatch_internal_worker()
 configure_qt_dll_path()
 

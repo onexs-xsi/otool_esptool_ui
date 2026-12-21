@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+from PyQt6 import sip
 from PyQt6.QtWidgets import QApplication, QStyleOptionFrame, QStyle
 from src.device_policy import DevicePolicyStore
 from src.main_window import OtoolEsptoolUI, ReferenceNoticeDialog
@@ -44,6 +45,8 @@ def _record_startup_order() -> None:
             QTimer.singleShot(5000, lambda: app.exit(1))
             if app.exec() != 0:
                 raise RuntimeError(f"The main window did not become ready: {events}")
+            if not sip.isdeleted(window):
+                raise RuntimeError("Window outlived the application event loop")
     print(json.dumps(events))
 
 
@@ -168,6 +171,19 @@ class SmallWindowAccessTests(unittest.TestCase):
             dialog.close()
             dialog.deleteLater()
             self.app.processEvents()
+
+    def test_late_avatar_after_window_destruction_is_discarded(self):
+        callbacks = []
+        with patch("serial.tools.list_ports.comports", return_value=[]), patch(
+            "src.main_window._fetch_remote_avatar_bytes", side_effect=callbacks.append
+        ):
+            window = OtoolEsptoolUI()
+        window.close()
+        sip.delete(window)
+        with patch("src.main_window._build_avatar_icon") as build_icon:
+            callbacks[0](b"late result")
+            self.app.processEvents()
+            build_icon.assert_not_called()
 
     def test_downloaded_avatar_is_applied_from_worker_thread(self):
         callbacks = []

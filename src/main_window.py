@@ -21,6 +21,7 @@ from PyQt6.QtCore import (
     QUrl,
     pyqtProperty,
     pyqtSignal,
+    pyqtSlot,
 )
 from PyQt6.QtGui import (
     QColor,
@@ -100,7 +101,7 @@ from .firmware_history import (
 from .flash_timing import FlashRunTimer, normalize_mac
 from .flash_history import FlashHistoryStore, HistoryPreferences
 from .flash_history_widget import FlashHistoryPanel
-from .helpers import _build_avatar_icon, _build_github_icon, _fetch_remote_avatar_bytes
+from .helpers import BackgroundResult, _build_avatar_icon, _build_github_icon, _fetch_remote_avatar_bytes
 from .merge_split_widget import MergeSplitWidget
 from .models import DeviceInfo
 from .port_ownership import PortLease, PortOwnershipRegistry
@@ -559,15 +560,12 @@ class FlashEntryRow(QWidget):
 
 
 class OtoolEsptoolUI(QMainWindow):
-    _avatar_ready = pyqtSignal(bytes)
-    _release_found = pyqtSignal(object)
 
     def __init__(self, policy_store: DevicePolicyStore | None = None) -> None:
         super().__init__()
         self._available_release: Release | None = None
         self._prepared_update: PreparedUpdate | None = None
         self._update_close_error = ""
-        self._release_found.connect(self._show_release_update)
         self._startup_reveal_timer = QTimer(self)
         self._startup_reveal_timer.setSingleShot(True)
         self._startup_reveal_timer.timeout.connect(self._finish_startup)
@@ -950,9 +948,7 @@ class OtoolEsptoolUI(QMainWindow):
         self.github_button.setIconSize(QSize(20, 20))
         self.github_button.setMinimumWidth(74)
         self.github_button.clicked.connect(self.open_github_url)
-        # A queued Qt signal marshals the Python download thread to the GUI.
-        self._avatar_ready.connect(self._update_github_icon)
-        _fetch_remote_avatar_bytes(self._avatar_ready.emit)
+        _fetch_remote_avatar_bytes(BackgroundResult(self._update_github_icon).deliver)
 
         panel_layout.addWidget(self.release_update_button)
         panel_layout.addWidget(self.version_badge)
@@ -1541,6 +1537,9 @@ class OtoolEsptoolUI(QMainWindow):
         self._position_floating_panels()
 
     def show_for_startup(self) -> None:
+        # Tear down the widget tree while Qt can still process deferred deletes.
+        # Letting SIP collect it at interpreter shutdown can crash on Windows.
+        QApplication.instance().aboutToQuit.connect(self.deleteLater)
         if sys.platform == "win32":
             self.setWindowOpacity(0.0)
             self._startup_reveal_timer.start(1500)  # Fallback for a minimized launch.
@@ -1565,6 +1564,7 @@ class OtoolEsptoolUI(QMainWindow):
         if not QDesktopServices.openUrl(QUrl(APP_GITHUB_URL)):
             QMessageBox.warning(self, "提示", f"无法打开链接：\n{APP_GITHUB_URL}")
 
+    @pyqtSlot(object)
     def _update_github_icon(self, avatar_bytes: bytes) -> None:
         icon = _build_avatar_icon(avatar_bytes)
         if icon is not None:
@@ -1574,17 +1574,20 @@ class OtoolEsptoolUI(QMainWindow):
         ReferenceNoticeDialog(self).exec()
 
     def check_for_release_update(self) -> None:
+        result = BackgroundResult(self._show_release_update)
+
         def check() -> None:
             try:
                 release = check_for_release()
                 if release is not None:
-                    self._release_found.emit(release)
+                    result.deliver(release)
             except (OSError, HTTPException, ValueError, UpdateError, RuntimeError):
                 # GitHub availability must not affect the workbench at startup.
                 pass
 
         Thread(target=check, daemon=True, name="release-check").start()
 
+    @pyqtSlot(object)
     def _show_release_update(self, release: Release) -> None:
         self._available_release = release
         self.release_update_button.setToolTip(f"查看 {release.tag} 更新说明")

@@ -35,12 +35,12 @@ __all__ = [
 def main() -> int:
     """启动 OTool Esptool UI 图形界面"""
     from .src.bootstrap import (
-        frozen_esptool_dispatch,
+        dispatch_esptool,
         dispatch_internal_worker,
         configure_qt_dll_path,
     )
 
-    frozen_esptool_dispatch()
+    dispatch_esptool()
     dispatch_internal_worker()
     configure_qt_dll_path()
 

@@ -1,16 +1,10 @@
 import threading
-from functools import lru_cache
 from typing import Callable
-from urllib.request import Request, urlopen
 
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import QObject, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPixmap
 
 from .constants import (
-    APP_GITHUB_AVATAR_URL,
-    APP_TITLE,
-    APP_VERSION,
-    _resolve_packaged_avatar_path,
     _load_packaged_avatar,
     _download_github_avatar,
 )
@@ -77,6 +71,19 @@ def _build_github_icon() -> QIcon:
         if avatar_icon is not None:
             return avatar_icon
     return _build_fallback_github_icon()
+
+
+class BackgroundResult(QObject):
+    """Keep the signal sender alive independently of the window until delivery."""
+
+    ready = pyqtSignal(object)
+
+    def __init__(self, receiver: Callable):
+        super().__init__()
+        self.ready.connect(receiver, Qt.ConnectionType.QueuedConnection)
+
+    def deliver(self, value: object) -> None:
+        self.ready.emit(value)
 
 
 def _fetch_remote_avatar_bytes(on_success: Callable[[bytes], None]) -> None:

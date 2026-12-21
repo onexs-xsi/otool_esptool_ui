@@ -31,7 +31,7 @@ else:
 # ── 应用信息（单一来源：otool_esptool_ui.py）─────────────────────────────────
 
 _DEFAULT_TITLE = "OTool Esptool UI | byonexs."
-_DEFAULT_VERSION = "0.7.8"
+_DEFAULT_VERSION = "0.7.9"
 _DEFAULT_AUTHOR = "ONEXS"
 
 
@@ -177,7 +177,7 @@ def resolve_chip_arg(chip_name: str) -> str:
 def _build_tool_command(tool: str, *args: str) -> list[str]:
     if _FROZEN:
         return [sys.executable, tool, *args]
-    return [sys.executable, "-u", "-m", tool, *args]
+    return [sys.executable, "-u", str(_ENTRY_SCRIPT), tool, *args]
 
 
 def _build_tool_worker_command(tool: str, *args: str) -> list[str]:

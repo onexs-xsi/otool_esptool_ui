@@ -5,7 +5,7 @@ import importlib
 import importlib.util
 import site
 import traceback
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
 from .constants import (
@@ -19,8 +19,40 @@ from .constants import (
 _QT_DLL_DIRECTORY_HANDLES: list[object] = []
 
 
-def frozen_esptool_dispatch() -> None:
-    """When packaged as a onefile .exe, re-route esptool sub-process calls.
+@contextmanager
+def _bundled_stubs():
+    """Use the verified v2 release while preserving esptool's v1 selection and fallback."""
+    from hashlib import sha256
+    from esptool.loader import StubFlasher
+    from esptool.util import FatalError
+
+    root = Path(__file__).resolve().parent / "assets" / "esp-flasher-stub"
+    original = StubFlasher._get_json_path
+
+    def resolve(loader, json_name, chip_name):
+        selected = Path(original(loader, json_name, chip_name))
+        if selected.parent.name != "2":
+            return str(selected)
+        path = root / selected.name
+        try:
+            manifest = (root / "SHA256SUMS").read_text(encoding="ascii").splitlines()
+            digest = sha256(path.read_bytes()).hexdigest()
+        except OSError as exc:
+            raise FatalError(f"Cannot load flasher stub for {chip_name}: {exc}") from exc
+        if f"{digest}  {path.name}" not in manifest:
+            raise FatalError(f"Invalid flasher stub checksum for {chip_name}")
+        return str(path)
+
+    # esptool 5.7 resolves explicit versions and plugins at command execution time.
+    StubFlasher._get_json_path = resolve
+    try:
+        yield
+    finally:
+        StubFlasher._get_json_path = original
+
+
+def dispatch_esptool() -> None:
+    """Route source and onefile tool commands through the same stub selection.
 
     Without this, sys.executable == the GUI exe, so every subprocess spawned
     to run esptool.py would re-launch the full GUI -> infinite windows.
@@ -31,8 +63,6 @@ def frozen_esptool_dispatch() -> None:
     script module has no _main() and crashes immediately.
     Instead, import the frozen package directly and call its entry point.
     """
-    if not getattr(sys, 'frozen', False):
-        return
     if len(sys.argv) < 2:
         return
     script_name = Path(sys.argv[1]).name.lower()
@@ -50,9 +80,12 @@ def frozen_esptool_dispatch() -> None:
     # Re-map argv so the package entry point sees the canonical module name,
     # which avoids upstream deprecation warnings for legacy *.py wrappers.
     sys.argv = [pkg_name] + sys.argv[2:]
+    if not getattr(sys, "frozen", False) and _local_esptool_available():
+        sys.path.insert(0, str(LOCAL_ESPTOOL_DIR))
     pkg = importlib.import_module(pkg_name)
     try:
-        pkg._main()
+        with _bundled_stubs():
+            pkg._main()
     except SystemExit:
         raise
     except Exception as exc:
@@ -171,7 +204,7 @@ def dispatch_internal_worker() -> None:
         )
         from .flash_timing import instrument_esptool_phases
         phases = instrument_esptool_phases(module, emit_worker_event) if tool_name == "esptool" and "write-flash" in tool_args else nullcontext()
-        with guard, phases:
+        with _bundled_stubs(), guard, phases:
             if hasattr(module, "main"):
                 module.main(tool_args)
             else:
